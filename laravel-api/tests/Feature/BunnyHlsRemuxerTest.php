@@ -6,6 +6,7 @@ use App\Models\Video;
 use App\Services\BunnyHlsRemuxer;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Tests\TestCase;
@@ -68,6 +69,8 @@ M3U8;
             $input = $cmd[array_search('-i', $cmd) + 1];
 
             return $cmd[0] === 'ffmpeg'
+                // Skipped segments are only reported at warning level.
+                && $cmd[array_search('-loglevel', $cmd) + 1] === 'warning'
                 && in_array("Referer: https://player.test/\r\n", $cmd, true)
                 && str_starts_with($input, 'https://vz.test/bunny-guid/720p/video.m3u8')
                 && in_array('copy', $cmd, true)
@@ -101,6 +104,55 @@ M3U8;
         $this->expectException(RuntimeException::class);
 
         app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+    }
+
+    public function test_remux_throws_when_ffmpeg_skips_a_segment_but_exits_zero(): void
+    {
+        // ffmpeg's HLS reader skips a segment it cannot fetch, logs a warning and still
+        // exits 0, leaving a file with a gap in it.
+        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        Process::fake(['*' => Process::result(
+            output: '',
+            errorOutput: "[in#0/hls @ 0x1] Failed to open segment 12 of playlist 0\n"
+                ."[in#0/hls @ 0x1] Segment 12 of playlist 0 failed too many times, skipping\n",
+            exitCode: 0,
+        )]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Bunny did not serve every part of the video');
+
+        app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+    }
+
+    public function test_remux_tolerates_harmless_ffmpeg_warnings(): void
+    {
+        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        Process::fake(['*' => Process::result(output: '', errorOutput: "[mp4 @ 0x1] Non-monotonous DTS in output stream\n", exitCode: 0)]);
+
+        app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+
+        Process::assertRan(fn () => true);
+    }
+
+    public function test_ffmpeg_failure_logs_the_full_error_and_reports_a_short_message(): void
+    {
+        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $stderr = 'https://vz.test/bunny-guid/720p/video0.ts?token=abc: Server returned 403 Forbidden (access denied)';
+        Process::fake(['*' => Process::result(output: '', errorOutput: $stderr, exitCode: 1)]);
+        Log::spy();
+
+        try {
+            app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+            $this->fail('expected RuntimeException');
+        } catch (RuntimeException $e) {
+            // The admin sees a readable sentence, not ffmpeg's output with signed URLs in it.
+            $this->assertSame('ffmpeg could not build the file', $e->getMessage());
+        }
+
+        Log::shouldHaveReceived('warning')->withArgs(
+            // Process::result() appends a newline to the fake output.
+            fn (string $message, array $context = []) => trim($context['stderr'] ?? '') === $stderr
+        );
     }
 
     public function test_remux_throws_when_the_pull_zone_is_not_configured(): void

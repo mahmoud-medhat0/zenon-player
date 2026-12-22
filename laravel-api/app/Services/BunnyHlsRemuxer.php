@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Video;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -85,7 +85,8 @@ class BunnyHlsRemuxer
 
         $result = Process::timeout(3500)->run([
             config('laravel-ffmpeg.ffmpeg.binaries', 'ffmpeg'),
-            '-nostdin', '-y', '-loglevel', 'error',
+            // warning, not error: a segment ffmpeg could not fetch is only reported as a warning.
+            '-nostdin', '-y', '-loglevel', 'warning',
             '-headers', "Referer: {$referer}\r\n",
             '-i', $variantUrl,
             '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart',
@@ -94,8 +95,25 @@ class BunnyHlsRemuxer
             $outputPath,
         ]);
 
+        // ffmpeg's output can carry signed Bunny URLs and is unreadable for an admin: log it
+        // in full, and put a plain sentence in the state the admin sees.
         if ($result->failed()) {
-            throw new RuntimeException('ffmpeg failed: '.Str::limit(trim($result->errorOutput()), 200));
+            $this->logFailure($video, 'ffmpeg exited with an error', $result->errorOutput());
+
+            throw new RuntimeException('ffmpeg could not build the file');
         }
+
+        // A segment ffmpeg could not fetch is skipped with a warning and the exit code stays 0,
+        // which would hand out a file with a gap in it.
+        if (str_contains($result->errorOutput(), 'Failed to open segment')) {
+            $this->logFailure($video, 'ffmpeg skipped HLS segments', $result->errorOutput());
+
+            throw new RuntimeException('Bunny did not serve every part of the video, try again');
+        }
+    }
+
+    private function logFailure(Video $video, string $what, string $stderr): void
+    {
+        Log::warning("Remuxing Bunny video {$video->bunny_video_id}: {$what}", ['stderr' => $stderr]);
     }
 }
