@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
@@ -123,6 +124,8 @@ class AdminController extends Controller
             'email' => 'sometimes|email|unique:users,email,' . $id,
             'role' => ['sometimes', Rule::in($allowedRoles)],
             'is_active' => 'sometimes|boolean',
+            // Optional: left blank, the current password stays.
+            'password' => 'nullable|string|min:8|confirmed',
         ]);
 
         if ($user->isSuperAdmin() && !$request->user()?->isSuperAdmin()) {
@@ -132,12 +135,27 @@ class AdminController extends Controller
         }
 
         $oldData = $user->only(['name', 'email', 'role', 'is_active']);
+        $passwordChanged = $request->filled('password');
 
-        $user->update($request->only(['name', 'email', 'role', 'is_active']));
+        $data = $request->only(['name', 'email', 'role', 'is_active']);
+        if ($passwordChanged) {
+            // The model's "hashed" cast hashes it.
+            $data['password'] = $request->password;
+        }
+
+        $user->update($data);
+
+        if ($passwordChanged) {
+            $this->signOutOfBrowsers($user, $request);
+        }
 
         activity()
             ->performedOn($user)
-            ->withProperties(['old' => $oldData, 'attributes' => $user->only(['name', 'email', 'role', 'is_active'])])
+            ->withProperties([
+                'old' => $oldData,
+                'attributes' => $user->only(['name', 'email', 'role', 'is_active']),
+                'password_changed' => $passwordChanged,
+            ])
             ->event('user_updated')
             ->log('User updated by admin');
 
@@ -145,6 +163,27 @@ class AdminController extends Controller
             'user' => new UserResource($user->fresh()->load('tenant')),
             'message' => 'User updated successfully.',
         ]);
+    }
+
+    /**
+     * After an admin resets someone's password (a stolen account, someone who left), their
+     * open browser sessions and "remember me" cookies stop working. API tokens are kept:
+     * they may belong to a customer's integration, which would otherwise break.
+     */
+    private function signOutOfBrowsers(User $user, Request $request): void
+    {
+        $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
+
+        if (config('session.driver') !== 'database') {
+            return;
+        }
+
+        DB::connection(config('session.connection'))
+            ->table(config('session.table', 'sessions'))
+            ->where('user_id', $user->getAuthIdentifier())
+            // An admin changing their own password stays signed in here.
+            ->when($request->hasSession(), fn ($query) => $query->where('id', '!=', $request->session()->getId()))
+            ->delete();
     }
 
     public function destroyUser(string $id): JsonResponse

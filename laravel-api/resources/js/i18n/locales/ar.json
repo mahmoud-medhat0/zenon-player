@@ -315,7 +315,9 @@
       "updatedSuccess": "تم تحديث المستخدم بنجاح",
       "deletedSuccess": "تم تعطيل المستخدم",
       "loadFailed": "فشل تحميل المستخدمين",
-      "failed": "فشلت العملية"
+      "failed": "فشلت العملية",
+      "newPassword": "كلمة المرور الجديدة",
+      "passwordKeepPlaceholder": "اتركها فارغة للإبقاء على كلمة المرور الحالية"
     },
     "tenants": {
       "title": "إدارة المستأجرين",

@@ -184,6 +184,10 @@ export default function UsersPage() {
           role: formRole,
           is_active: formActive,
         };
+        if (formPassword) {
+          payload.password = formPassword;
+          payload.password_confirmation = formPasswordConfirm;
+        }
         await axios.put(`/api/admin/users/${editingUser.id}`, payload);
         showSuccess(t('admin.users.updatedSuccess'));
       } else {
@@ -405,33 +409,32 @@ export default function UsersPage() {
               required
             />
           </div>
-          {!editingUser && (
-            <>
-              <div className="admin-form-group">
-                <label>{t('admin.users.password')}</label>
-                <input
-                  type="password"
-                  className="admin-form-input"
-                  placeholder={t('admin.users.passwordPlaceholder')}
-                  value={formPassword}
-                  onChange={(e) => setFormPassword(e.target.value)}
-                  required
-                  minLength={8}
-                />
-              </div>
-              <div className="admin-form-group">
-                <label>{t('admin.users.passwordConfirmation')}</label>
-                <input
-                  type="password"
-                  className="admin-form-input"
-                  placeholder={t('admin.users.passwordPlaceholder')}
-                  value={formPasswordConfirm}
-                  onChange={(e) => setFormPasswordConfirm(e.target.value)}
-                  required
-                />
-              </div>
-            </>
-          )}
+          {/* Required when creating; optional when editing (blank keeps the current password). */}
+          <div className="admin-form-group">
+            <label>{t(editingUser ? 'admin.users.newPassword' : 'admin.users.password')}</label>
+            <input
+              type="password"
+              className="admin-form-input"
+              placeholder={t(editingUser ? 'admin.users.passwordKeepPlaceholder' : 'admin.users.passwordPlaceholder')}
+              value={formPassword}
+              onChange={(e) => setFormPassword(e.target.value)}
+              required={!editingUser}
+              minLength={8}
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="admin-form-group">
+            <label>{t('admin.users.passwordConfirmation')}</label>
+            <input
+              type="password"
+              className="admin-form-input"
+              placeholder={t(editingUser ? 'admin.users.passwordKeepPlaceholder' : 'admin.users.passwordPlaceholder')}
+              value={formPasswordConfirm}
+              onChange={(e) => setFormPasswordConfirm(e.target.value)}
+              required={!editingUser || formPassword !== ''}
+              autoComplete="new-password"
+            />
+          </div>
           <div className="admin-form-row">
             <div className="admin-form-group">
               <label>{t('admin.users.role')}</label>

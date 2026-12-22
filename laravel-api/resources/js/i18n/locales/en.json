@@ -315,7 +315,9 @@
       "updatedSuccess": "User updated successfully",
       "deletedSuccess": "User deactivated",
       "loadFailed": "Failed to load users",
-      "failed": "Operation failed"
+      "failed": "Operation failed",
+      "newPassword": "New Password",
+      "passwordKeepPlaceholder": "Leave blank to keep the current password"
     },
     "tenants": {
       "title": "Tenant Management",
