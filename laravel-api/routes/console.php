@@ -14,3 +14,5 @@ Schedule::command('bunny:sync')->everyFiveMinutes()->withoutOverlapping();
 // whole days, and Bunny keeps raw CDN logs (used for the per-tenant split)
 // for 3 days, so a failed run is caught up by the next one.
 Schedule::command('bunny:sync-bandwidth')->everyTenMinutes()->withoutOverlapping();
+// MP4s prepared for admin downloads are kept for 24 hours (see PrepareVideoDownload).
+Schedule::command('downloads:prune')->hourly();
