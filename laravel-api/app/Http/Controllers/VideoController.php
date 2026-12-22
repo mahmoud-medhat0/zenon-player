@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Video;
 use App\Services\BunnyVideoStatusService;
 use App\Services\PlanService;
+use App\Services\VideoDownloadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -58,7 +59,7 @@ class VideoController extends Controller
         return true;
     }
 
-    public function index(Request $request, BunnyVideoStatusService $bunnyVideos)
+    public function index(Request $request, BunnyVideoStatusService $bunnyVideos, VideoDownloadService $downloads)
     {
         // Real-time Bunny Stream Sync (Lazy check on dashboard load/poll)
         // Now dispatched to a background job to avoid slowing down the AJAX datatables request.
@@ -85,6 +86,8 @@ class VideoController extends Controller
             ->addColumn('duration', function($video) {
                 return $video->duration_seconds ? gmdate($video->duration_seconds >= 3600 ? "H:i:s" : "i:s", $video->duration_seconds) : '--:--';
             })
+            ->addColumn('can_download', fn ($video) => $downloads->canDownload($video))
+            ->addColumn('download', fn ($video) => $downloads->state($video))
             ->with('processing_count', Video::where('status', 'processing')->count())
             ->make(true);
     }
