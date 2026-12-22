@@ -358,7 +358,30 @@
       "deleteFailed": "Failed to delete tenant",
       "failed": "Operation failed",
       "deleteTitle": "Delete tenant?",
-      "confirmDelete": "This will permanently delete {{name}} and its users and videos."
+      "confirmDelete": "This will permanently delete {{name}} and its users and videos.",
+      "videoList": {
+        "title": "Videos",
+        "search": "Search videos by title...",
+        "empty": "No videos found.",
+        "loadFailed": "Failed to load videos.",
+        "colTitle": "Title",
+        "colDuration": "Duration",
+        "colSize": "Size",
+        "colDate": "Date",
+        "colStatus": "Status",
+        "colActions": "Actions",
+        "statusReady": "Ready",
+        "statusProcessing": "Processing",
+        "statusUploading": "Uploading",
+        "statusFailed": "Failed",
+        "download": "Download",
+        "preparing": "Preparing…",
+        "retry": "Retry",
+        "prepareFailed": "Couldn't prepare the file: {{error}}",
+        "startFailed": "Couldn't start the download.",
+        "unsupported": "Download isn't supported for this video",
+        "notReady": "The video isn't ready yet"
+      }
     },
     "plans": {
       "title": "Plans",

@@ -5,6 +5,7 @@ import { PageProps } from '../../types';
 import AdminLayout from '../../components/admin/AdminLayout';
 import AdminModal from '../../components/admin/AdminModal';
 import AdminSelect from '../../components/AdminSelect';
+import TenantVideos from '../../components/admin/TenantVideos';
 import axios from 'axios';
 import { showSuccess, showError, confirmDelete } from '../../utils/alerts';
 import { Plus, Search, Eye, Edit2, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -387,6 +388,8 @@ export default function TenantsPage() {
               <span className="admin-detail-value">{selectedTenant.videos_count || 0}</span>
             </div>
           </div>
+
+          <TenantVideos tenantId={selectedTenant.id} />
 
           {selectedTenant.users && selectedTenant.users.length > 0 && (
             <div className="admin-detail-section">

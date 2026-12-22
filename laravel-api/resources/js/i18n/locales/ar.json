@@ -358,7 +358,30 @@
       "deleteFailed": "فشل حذف المستأجر",
       "failed": "فشلت العملية",
       "deleteTitle": "حذف المستأجر؟",
-      "confirmDelete": "سيتم حذف {{name}} ومستخدميه وفيديوهاته نهائياً."
+      "confirmDelete": "سيتم حذف {{name}} ومستخدميه وفيديوهاته نهائياً.",
+      "videoList": {
+        "title": "الفيديوهات",
+        "search": "ابحث عن فيديو بالعنوان...",
+        "empty": "لا توجد فيديوهات.",
+        "loadFailed": "فشل تحميل قائمة الفيديوهات.",
+        "colTitle": "العنوان",
+        "colDuration": "المدة",
+        "colSize": "الحجم",
+        "colDate": "التاريخ",
+        "colStatus": "الحالة",
+        "colActions": "إجراءات",
+        "statusReady": "جاهز",
+        "statusProcessing": "قيد المعالجة",
+        "statusUploading": "قيد الرفع",
+        "statusFailed": "فشل",
+        "download": "تحميل",
+        "preparing": "جاري التجهيز…",
+        "retry": "إعادة المحاولة",
+        "prepareFailed": "فشل تجهيز الملف: {{error}}",
+        "startFailed": "تعذر بدء التحميل.",
+        "unsupported": "التحميل غير مدعوم لهذا الفيديو",
+        "notReady": "الفيديو غير جاهز بعد"
+      }
     },
     "plans": {
       "title": "الخطط",
