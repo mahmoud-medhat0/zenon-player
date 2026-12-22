@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { ChevronLeft, ChevronRight, Download, Loader2, RotateCcw, Search } from 'lucide-react';
 import { showError } from '../../utils/alerts';
-
-type DownloadStatus = 'none' | 'preparing' | 'ready' | 'failed';
-
-interface DownloadState {
-  status: DownloadStatus;
-  error: string | null;
-  url?: string;
-}
+import { DownloadState, preparingLabel, useVideoDownloads } from '../../hooks/useVideoDownloads';
+import { DownloadProgressBar } from '../DownloadsTray';
 
 interface TenantVideo {
   id: string;
@@ -31,7 +25,10 @@ interface Pagination {
   total: number;
 }
 
-const POLL_INTERVAL_MS = 5000;
+const ADMIN_DOWNLOAD_URLS = {
+  status: (id: string) => `/api/admin/videos/${id}/download`,
+  start: (id: string) => `/api/admin/videos/${id}/download`,
+};
 
 function formatDuration(seconds: number | null): string {
   if (!seconds) return '--:--';
@@ -58,8 +55,9 @@ const STATUS_BADGES: Record<string, { key: string; color: string }> = {
  * A tenant's videos inside the admin tenant details, each with an MP4 download.
  *
  * Bunny videos are remuxed on the server first, so a click starts a prepare and the row
- * polls until the file is ready; the browser then downloads it. Only rows clicked in this
- * mount download automatically, so reopening the modal never starts surprise downloads.
+ * shows its progress; the browser downloads the file once ready, and the row turns into a
+ * link to it. Only rows clicked in this mount download automatically, so reopening the
+ * modal never starts surprise downloads.
  */
 export default function TenantVideos({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -69,8 +67,7 @@ export default function TenantVideos({ tenantId }: { tenantId: string }) {
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
-  const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
-  const clicked = useRef(new Set<string>());
+  const { downloads, start, seed } = useVideoDownloads(ADMIN_DOWNLOAD_URLS);
 
   const k = (key: string) => `admin.tenants.videoList.${key}`;
 
@@ -83,68 +80,18 @@ export default function TenantVideos({ tenantId }: { tenantId: string }) {
       const rows: TenantVideo[] = res.data.videos;
       setVideos(rows);
       setPagination(res.data.pagination);
-      setDownloads((prev) => {
-        const next = { ...prev };
-        rows.forEach((v) => { next[v.id] = v.download; });
-        return next;
-      });
+      seed(rows);
     } catch {
       showError(t(k('loadFailed')));
     } finally {
       setLoading(false);
     }
-  }, [tenantId, page, query]);
+  }, [tenantId, page, query, seed]);
 
   useEffect(() => { fetchVideos(); }, [fetchVideos]);
 
-  const startDownload = async (video: TenantVideo) => {
-    try {
-      const res = await axios.post(`/api/admin/videos/${video.id}/download`);
-      if (res.data.status === 'ready' && res.data.url) {
-        setDownloads((prev) => ({ ...prev, [video.id]: res.data }));
-        window.location.href = res.data.url;
-        return;
-      }
-      clicked.current.add(video.id);
-      setDownloads((prev) => ({ ...prev, [video.id]: { status: 'preparing', error: null } }));
-    } catch (err: any) {
-      showError(err.response?.data?.message || t(k('startFailed')));
-    }
-  };
-
-  const preparingIds = Object.keys(downloads).filter((id) => downloads[id]?.status === 'preparing').sort().join(',');
-
-  useEffect(() => {
-    if (!preparingIds) return;
-
-    const ids = preparingIds.split(',');
-    const timer = setInterval(() => {
-      ids.forEach(async (id) => {
-        try {
-          const res = await axios.get(`/api/admin/videos/${id}/download`);
-          const state: DownloadState = res.data;
-          if (state.status === 'preparing') return;
-
-          setDownloads((prev) => ({ ...prev, [id]: state }));
-
-          if (state.status === 'ready' && state.url && clicked.current.has(id)) {
-            clicked.current.delete(id);
-            window.location.href = state.url;
-          } else if (state.status === 'failed') {
-            clicked.current.delete(id);
-            showError(t(k('prepareFailed'), { error: state.error || '' }));
-          }
-        } catch {
-          // A missed poll is retried on the next tick.
-        }
-      });
-    }, POLL_INTERVAL_MS);
-
-    return () => clearInterval(timer);
-  }, [preparingIds]);
-
   const renderAction = (video: TenantVideo) => {
-    const state = downloads[video.id] ?? video.download;
+    const state: DownloadState = downloads[video.id] ?? video.download;
 
     if (!video.can_download) {
       return (
@@ -154,30 +101,41 @@ export default function TenantVideos({ tenantId }: { tenantId: string }) {
           disabled
           title={t(k(video.source === 'cloudflare' ? 'unsupported' : 'notReady'))}
         >
-          <Download size={14} /> {t(k('download'))}
+          <Download size={14} /> {t('videoDownload.download')}
         </button>
       );
     }
 
     if (state.status === 'preparing') {
       return (
-        <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" disabled>
-          <Loader2 size={14} className="animate-spin" /> {t(k('preparing'))}
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '140px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+            <Loader2 size={14} className="animate-spin" /> {preparingLabel(state, t)}
+          </span>
+          <DownloadProgressBar progress={state.progress} />
+        </div>
+      );
+    }
+
+    if (state.status === 'ready' && state.url) {
+      return (
+        <a className="admin-btn admin-btn-primary admin-btn-sm" href={state.url}>
+          <Download size={14} /> {t('videoDownload.ready')}
+        </a>
       );
     }
 
     if (state.status === 'failed') {
       return (
-        <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" title={state.error || undefined} onClick={() => startDownload(video)}>
-          <RotateCcw size={14} /> {t(k('retry'))}
+        <button type="button" className="admin-btn admin-btn-ghost admin-btn-sm" title={state.error || undefined} onClick={() => start(video.id, video.title)}>
+          <RotateCcw size={14} /> {t('videoDownload.retry')}
         </button>
       );
     }
 
     return (
-      <button type="button" className="admin-btn admin-btn-primary admin-btn-sm" onClick={() => startDownload(video)}>
-        <Download size={14} /> {t(k('download'))}
+      <button type="button" className="admin-btn admin-btn-primary admin-btn-sm" onClick={() => start(video.id, video.title)}>
+        <Download size={14} /> {t('videoDownload.download')}
       </button>
     );
   };

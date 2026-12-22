@@ -374,11 +374,6 @@
         "statusProcessing": "Processing",
         "statusUploading": "Uploading",
         "statusFailed": "Failed",
-        "download": "Download",
-        "preparing": "Preparing…",
-        "retry": "Retry",
-        "prepareFailed": "Couldn't prepare the file: {{error}}",
-        "startFailed": "Couldn't start the download.",
         "unsupported": "Download isn't supported for this video",
         "notReady": "The video isn't ready yet",
         "pagination": "Page {{page}} of {{pages}} ({{total}} videos)"
@@ -448,7 +443,8 @@
         "team_management": "Team Management",
         "api_access": "API Access",
         "priority_support": "Priority Support",
-        "custom_branding": "Custom Branding"
+        "custom_branding": "Custom Branding",
+        "video_download": "Video Download"
       }
     },
     "layout": {
@@ -540,5 +536,17 @@
     },
     "fillScreen": "Fill screen",
     "fitToScreen": "Fit to screen"
+  },
+  "videoDownload": {
+    "download": "Download",
+    "queued": "Waiting…",
+    "preparing": "Preparing {{progress}}%",
+    "ready": "Download file",
+    "retry": "Retry",
+    "prepareFailed": "Couldn't prepare the file: {{error}}",
+    "prepareStopped": "Preparing stopped, try again",
+    "startFailed": "Couldn't start the download.",
+    "trayTitle": "Downloads",
+    "dismiss": "Dismiss"
   }
 }

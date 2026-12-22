@@ -11,8 +11,15 @@ import DataTable from 'datatables.net-react';
 import DT from 'datatables.net-dt';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../layouts/DashboardLayout';
+import DownloadsTray from '../components/DownloadsTray';
+import { useVideoDownloads } from '../hooks/useVideoDownloads';
 
 DataTable.use(DT);
+
+const LIBRARY_DOWNLOAD_URLS = {
+  status: (id: string) => `/api/videos/${id}/download`,
+  start: (id: string) => `/api/videos/${id}/download`,
+};
 
 export default function Library() {
   const { props } = usePage<PageProps>();
@@ -34,6 +41,9 @@ export default function Library() {
 
   // Video Player State
   const [playingVideo, setPlayingVideo] = useState<string | null>(null);
+
+  // MP4 downloads (prepared on the server, progress shown in the tray)
+  const { downloads, tracked, start: startDownload, dismiss: dismissDownload } = useVideoDownloads(LIBRARY_DOWNLOAD_URLS);
 
   const refreshVideosTable = () => {
     try {
@@ -156,12 +166,16 @@ export default function Library() {
       } else if (action === 'copy') {
         navigator.clipboard.writeText(`${window.location.origin}/embed/${videoId}`);
         showSuccess(t('dashboard.edit.linkCopied', 'Link copied to clipboard'));
+      } else if (action === 'download') {
+        startDownload(videoId, video.title);
       }
     };
-    
+
     document.addEventListener('click', handleTableClick);
     return () => document.removeEventListener('click', handleTableClick);
-  }, [videos, tableApi, t]);
+  }, [videos, tableApi, t, startDownload]);
+
+  const canDownloadVideos = hasFeature('video_download');
 
   useEffect(() => {
     let interval: any;
@@ -232,6 +246,7 @@ export default function Library() {
       width: '10%',
       render: (data: any, type: any, row: any) => `
         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px">
+          ${canDownloadVideos && row.can_download && row.status === 'ready' ? `<button data-action="download" data-id="${row.id}" title="${t('videoDownload.download')}" aria-label="${t('videoDownload.download')}" style="padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: #fff; cursor: pointer" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>` : ''}
           ${row.status === 'ready' ? `<button data-action="copy" data-id="${row.id}" style="padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: #fff; cursor: pointer" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>` : ''}
           <button data-action="edit" data-id="${row.id}" style="padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: #fff; cursor: pointer" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
           <button data-action="delete" data-id="${row.id}" style="padding: 8px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.1); color: #ef4444; cursor: pointer" onmouseover="this.style.background='rgba(239, 68, 68, 0.2)'" onmouseout="this.style.background='rgba(239, 68, 68, 0.1)'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
@@ -434,6 +449,8 @@ export default function Library() {
           </div>
         </div>
       )}
+
+      <DownloadsTray items={tracked} downloads={downloads} onRetry={startDownload} onDismiss={dismissDownload} />
 
       {/* Player Modal */}
       {playingVideo && (

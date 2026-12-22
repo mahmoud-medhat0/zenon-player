@@ -374,11 +374,6 @@
         "statusProcessing": "قيد المعالجة",
         "statusUploading": "قيد الرفع",
         "statusFailed": "فشل",
-        "download": "تحميل",
-        "preparing": "جاري التجهيز…",
-        "retry": "إعادة المحاولة",
-        "prepareFailed": "فشل تجهيز الملف: {{error}}",
-        "startFailed": "تعذر بدء التحميل.",
         "unsupported": "التحميل غير مدعوم لهذا الفيديو",
         "notReady": "الفيديو غير جاهز بعد",
         "pagination": "صفحة {{page}} من {{pages}} ({{total}} فيديو)"
@@ -448,7 +443,8 @@
         "team_management": "إدارة الفريق",
         "api_access": "وصول API",
         "priority_support": "دعم ذو أولوية",
-        "custom_branding": "علامة تجارية مخصصة"
+        "custom_branding": "علامة تجارية مخصصة",
+        "video_download": "تحميل الفيديو"
       }
     },
     "layout": {
@@ -540,5 +536,17 @@
     },
     "fillScreen": "ملء الشاشة",
     "fitToScreen": "احتواء في الشاشة"
+  },
+  "videoDownload": {
+    "download": "تحميل",
+    "queued": "في الانتظار…",
+    "preparing": "جاري التجهيز {{progress}}%",
+    "ready": "تحميل الملف",
+    "retry": "إعادة المحاولة",
+    "prepareFailed": "فشل تجهيز الملف: {{error}}",
+    "prepareStopped": "التجهيز اتوقف، حاول تاني",
+    "startFailed": "تعذر بدء التحميل.",
+    "trayTitle": "التحميلات",
+    "dismiss": "إغلاق"
   }
 }

@@ -31,6 +31,7 @@ const ALL_FEATURES = [
   { key: 'analytics', label: 'Analytics', category: 'Features' },
   { key: 'custom_thumbnail', label: 'Custom Thumbnails', category: 'Features' },
   { key: 'privacy_controls', label: 'Privacy Controls', category: 'Features' },
+  { key: 'video_download', label: 'Video Download', category: 'Features' },
   { key: 'team_management', label: 'Team Management', category: 'Features' },
   { key: 'api_access', label: 'API Access', category: 'Advanced' },
   { key: 'priority_support', label: 'Priority Support', category: 'Advanced' },
