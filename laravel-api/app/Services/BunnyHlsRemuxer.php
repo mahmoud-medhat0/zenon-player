@@ -60,7 +60,8 @@ class BunnyHlsRemuxer
      */
     public static function progressPercent(string $chunk, float $totalSeconds): ?int
     {
-        if ($totalSeconds <= 0 || ! preg_match_all('/^out_time_us=(\d+)$/m', $chunk, $matches)) {
+        // out_time_us since ffmpeg 4.1; older builds only print out_time_ms, also in microseconds.
+        if ($totalSeconds <= 0 || ! preg_match_all('/^out_time_(?:us|ms)=(\d+)$/m', $chunk, $matches)) {
             return null;
         }
 

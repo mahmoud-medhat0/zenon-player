@@ -176,6 +176,8 @@ M3U8;
         $this->assertNull(BunnyHlsRemuxer::progressPercent('out_time_u', 100.0));
         $this->assertSame(99, BunnyHlsRemuxer::progressPercent("out_time_us=200000000\n", 100.0));
         $this->assertNull(BunnyHlsRemuxer::progressPercent("out_time_us=5\n", 0.0));
+        // ffmpeg before 4.1 only prints out_time_ms, which (despite its name) is microseconds too.
+        $this->assertSame(50, BunnyHlsRemuxer::progressPercent("out_time_ms=50000000\n", 100.0));
     }
 
     public function test_remux_reports_progress_against_the_playlist_duration(): void

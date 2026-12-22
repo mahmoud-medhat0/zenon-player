@@ -547,6 +547,8 @@
     "prepareStopped": "Preparing stopped, try again",
     "startFailed": "Couldn't start the download.",
     "trayTitle": "Downloads",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "bandwidthLimit": "Your plan's bandwidth for this month is used up, so new downloads can't be prepared.",
+    "tooManyDownloads": "Wait for your other downloads to finish preparing, then try again."
   }
 }

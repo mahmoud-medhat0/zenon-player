@@ -56,15 +56,20 @@ class PrepareVideoDownload implements ShouldQueue, ShouldBeUnique
             return;
         }
 
-        // The worker may run as a different OS user from the web server, which has to read
-        // the file. The local disk would create the folder private (0700), so set it here.
-        $directory = Storage::disk('local')->path('downloads');
-        File::ensureDirectoryExists($directory, 0755);
-        @chmod($directory, 0755);
-
         $part = $downloads->partPath($video);
         $final = $downloads->preparedPath($video);
-        $this->deleteFile($part);
+
+        // Permission problems surface here, so they must end in a failed state the user sees,
+        // not in failed_jobs with the state stuck on "waiting".
+        try {
+            $this->prepareFolder(Storage::disk('local')->path('downloads'));
+            $this->deleteFile($part);
+        } catch (Throwable $e) {
+            $downloads->markFailed($video, 'Could not prepare the downloads folder on the server');
+            Log::warning("Preparing the download folder for video {$video->id} failed: {$e->getMessage()}");
+
+            return;
+        }
 
         $downloads->markStarted($video);
 
@@ -81,7 +86,7 @@ class PrepareVideoDownload implements ShouldQueue, ShouldBeUnique
                 throw new RuntimeException('Could not move the prepared file into place');
             }
 
-            @chmod($final, 0644);
+            $this->widenPermissions($final, 0644);
 
             $downloads->markReady($video);
         } catch (Throwable $e) {
@@ -89,6 +94,35 @@ class PrepareVideoDownload implements ShouldQueue, ShouldBeUnique
             $downloads->markFailed($video, Str::limit($e->getMessage(), 200));
 
             Log::warning("Preparing the download of video {$video->id} failed: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * The worker may run as a different OS user from the web server, which has to read the
+     * file. The local disk would create the folder private (0700), so it is created 0755.
+     */
+    private function prepareFolder(string $directory): void
+    {
+        File::ensureDirectoryExists($directory, 0755);
+
+        if (! is_dir($directory)) {
+            throw new RuntimeException("{$directory} is not a folder");
+        }
+
+        $this->widenPermissions($directory, 0755);
+    }
+
+    /**
+     * Adds the given permission bits without removing any: a group-writable or setgid
+     * storage folder has to stay that way for the scheduler to prune it.
+     */
+    private function widenPermissions(string $path, int $bits): void
+    {
+        clearstatcache(true, $path);
+        $current = @fileperms($path);
+
+        if ($current !== false && ($current & $bits) !== $bits) {
+            @chmod($path, ($current & 07777) | $bits);
         }
     }
 

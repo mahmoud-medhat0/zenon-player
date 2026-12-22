@@ -67,7 +67,13 @@ export function useVideoDownloads(urls: DownloadUrls) {
         autoDownload.current.add(id);
       }
     } catch (err: any) {
-      showError(err.response?.data?.message || t('videoDownload.startFailed'));
+      const code = err.response?.data?.code;
+      const message = code === 'BANDWIDTH_LIMIT_REACHED'
+        ? t('videoDownload.bandwidthLimit')
+        : code === 'TOO_MANY_DOWNLOADS'
+          ? t('videoDownload.tooManyDownloads')
+          : err.response?.data?.message || t('videoDownload.startFailed');
+      showError(message);
     }
   }, [t]);
 

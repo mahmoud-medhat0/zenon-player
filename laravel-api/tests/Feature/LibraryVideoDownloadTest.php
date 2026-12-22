@@ -113,6 +113,26 @@ class LibraryVideoDownloadTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_a_tenant_can_prepare_at_most_three_videos_at_once(): void
+    {
+        Queue::fake();
+        $videos = collect(range(1, 4))->map(fn ($i) => $this->video($this->tenantA, "Lesson {$i}"));
+
+        foreach ($videos->take(3) as $video) {
+            $this->actingAs($this->owner)->postJson("/api/videos/{$video->id}/download")->assertStatus(202);
+        }
+
+        // One academy must not fill the shared queue for everyone else.
+        $this->actingAs($this->owner)->postJson("/api/videos/{$videos[3]->id}/download")
+            ->assertStatus(429)
+            ->assertJsonPath('code', 'TOO_MANY_DOWNLOADS');
+        Queue::assertPushed(PrepareVideoDownload::class, 3);
+
+        // Another tenant is not affected, and a finished prepare frees a slot.
+        app(VideoDownloadService::class)->markFailed($videos[0], 'x');
+        $this->actingAs($this->owner)->postJson("/api/videos/{$videos[3]->id}/download")->assertStatus(202);
+    }
+
     public function test_other_tenants_video_is_404(): void
     {
         $id = $this->otherTenantsVideo->id;

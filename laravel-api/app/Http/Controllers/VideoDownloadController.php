@@ -15,6 +15,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class VideoDownloadController extends Controller
 {
+    private const MAX_PREPARING_PER_TENANT = 3;
+
     public function __construct(
         private VideoDownloadService $downloads,
         private PlanService $planService,
@@ -45,6 +47,16 @@ class VideoDownloadController extends Controller
                 'message' => __("Your plan's bandwidth for this month is used up."),
                 'code' => 'BANDWIDTH_LIMIT_REACHED',
             ], 403);
+        }
+
+        // Prepares share the queue with every tenant's imports and webhooks, so one tenant
+        // may only have a few running at once.
+        if (! in_array($state['status'], ['ready', 'preparing'], true)
+            && $this->downloads->preparingCount($video->tenant_id) >= self::MAX_PREPARING_PER_TENANT) {
+            return response()->json([
+                'message' => __('Wait for your other downloads to finish preparing.'),
+                'code' => 'TOO_MANY_DOWNLOADS',
+            ], 429);
         }
 
         $state = $this->downloads->start($video);

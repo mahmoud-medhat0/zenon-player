@@ -125,6 +125,41 @@ class PrepareVideoDownloadTest extends TestCase
         $this->assertSame('644', decoct(fileperms(Storage::disk('local')->path("downloads/{$video->id}.mp4")) & 0777));
     }
 
+    public function test_a_folder_it_cannot_create_marks_the_download_failed_instead_of_leaving_it_queued(): void
+    {
+        // A file where the downloads folder should be makes mkdir fail, like a permission
+        // problem would; the admin must see a failure, not "waiting" for two hours.
+        Storage::disk('local')->put('downloads', 'not a folder');
+        $video = $this->video();
+        $this->remuxWrites('mp4-bytes');
+
+        $this->runJob($video);
+
+        $state = app(VideoDownloadService::class)->state($video);
+        $this->assertSame('failed', $state['status']);
+        $this->assertSame('Could not prepare the downloads folder on the server', $state['error']);
+    }
+
+    public function test_existing_folder_permissions_are_only_widened(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('POSIX permissions');
+        }
+
+        // A group-writable, setgid storage folder must stay that way, or the scheduler
+        // (another group member) could no longer prune the files.
+        $directory = Storage::disk('local')->path('downloads');
+        mkdir($directory, 0700, true);
+        chmod($directory, 02775);
+        $video = $this->video();
+        $this->remuxWrites('mp4-bytes');
+
+        $this->runJob($video);
+
+        clearstatcache();
+        $this->assertSame('2775', decoct(fileperms($directory) & 07777));
+    }
+
     public function test_job_has_no_failed_hook(): void
     {
         // The database queue re-reserves a job after retry_after (90s). With tries = 1 that

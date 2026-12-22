@@ -87,6 +87,28 @@ class VideoDownloadService
         return $this->result('preparing');
     }
 
+    /**
+     * How many of a tenant's videos are being prepared right now (stale ones excluded).
+     * One cache read for all of them.
+     */
+    public function preparingCount(string $tenantId): int
+    {
+        $ids = Video::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereNotNull('bunny_video_id')
+            ->pluck('id');
+
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+
+        $staleBefore = now()->subHours(self::STALE_PREPARING_HOURS)->getTimestamp();
+
+        return collect(Cache::many($ids->map(fn ($id) => "video_download:{$id}")->all()))
+            ->filter(fn ($state) => ($state['status'] ?? null) === 'preparing' && ($state['started_at'] ?? 0) >= $staleBefore)
+            ->count();
+    }
+
     public function readyFilePath(Video $video): ?string
     {
         if ($this->state($video)['status'] !== 'ready') {

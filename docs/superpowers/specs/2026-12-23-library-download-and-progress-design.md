@@ -106,6 +106,29 @@ Fixes:
   map, polling, automatic download and toasts. Both the admin
   `TenantVideos` and the Library use it, each with its own URLs.
 
+## Deployment
+
+1. Run `git pull`. Built assets are committed and there are no migrations.
+2. **Run `php artisan queue:restart`.** A long-running worker keeps the old job
+   code in memory. Without a restart it keeps creating `downloads/` as 0700,
+   never reports progress, and the UI stays on "Waiting…".
+3. If `storage/app/private/downloads` already exists as 0700 and is owned by
+   a different user from the worker, remove it or `chmod 755` it.
+4. In the admin Plans page, enable **Video Download** on the plans that should
+   have it.
+5. Optional checks if downloads still hang:
+   - Which user runs the worker: `ps aux | grep queue:work`.
+   - `ls -la storage/app/private/downloads`.
+   - `php artisan queue:failed`.
+   - `grep -i "download\|remux" storage/logs/laravel.log`.
+
+**Limits (from the final review):**
+- A tenant can have at most 3 prepares running at once. A further start is
+  refused with 429 `TOO_MANY_DOWNLOADS`, because prepares share the default
+  queue with imports and webhooks.
+- Progress works with any ffmpeg version: before 4.1 ffmpeg only prints
+  `out_time_ms`, and the parser reads it as well.
+
 ## Non-goals
 
 - A quality picker.
