@@ -95,15 +95,20 @@ The user approved approach 1.
   - **failed**: an error toast, and the button reads "Retry".
 - The button is disabled for videos that are not `ready`, and for Cloudflare
   videos, which get a tooltip saying download isn't supported.
-- Both `ar` and `en` get new i18n keys under `admin.tenants.videos.*`.
+- Both `ar` and `en` get new i18n keys under `admin.tenants.videoList.*`.
+  `admin.tenants.videos` already exists as a plain string, so the new keys
+  can't nest under it.
 
 ### API (`auth:sanctum` + `admin`, in `routes/api/admin.php`)
 
 - `GET /api/admin/tenants/{id}/videos?page=&search=` returns
   `{ videos: [...], pagination }`. Each video has `id`, `title`, `status`,
   `duration_seconds`, `size_bytes`, `created_at`,
-  `source` (`bunny`|`local`|`cloudflare`) and
+  `source` (`bunny`|`local`|`cloudflare`), `can_download` (bool) and
   `download: { status: none|preparing|ready|failed, error? }`.
+- Every admin query on `Video` must call `withoutGlobalScope('tenant')`. The
+  `BelongsToTenant` scope filters by the logged-in user's tenant, and the admin
+  belongs to a different tenant from the videos.
 - `POST /api/admin/videos/{id}/download` is idempotent:
   - If a file is ready, it returns `200 { status: 'ready', url }`.
   - If a prepare is already running, it returns `202 { status: 'preparing' }`.
@@ -149,6 +154,16 @@ The user approved approach 1.
      `ready`. On any failure (playlist 404, ffmpeg exits non-zero, timeout),
      delete the part file, set the state to `failed` with a short error, and
      log the details.
+  - The job takes the video id, not the model. The tenant scope would hide
+    the model when a sync queue restores it under an admin session.
+  - There is no `failed()` hook. The database queue's `retry_after` is 90s,
+    so a long remux can get reserved a second time. With `tries = 1`, that
+    second reservation only calls `failed()`, and the hook must not mark the
+    state failed or delete the part file while the first run is still
+    writing. All cleanup happens inside `handle()`.
+  - The Bunny part (fetch the playlist, pick the variant, run ffmpeg) lives in
+    `App\Services\BunnyHlsRemuxer`, so it can be smoke-tested against real
+    Bunny without a database.
 - **`downloads:prune`** runs hourly from `routes/console.php`. It deletes
   prepared files older than 24h and part files older than 3h.
 
