@@ -380,7 +380,8 @@
         "prepareFailed": "فشل تجهيز الملف: {{error}}",
         "startFailed": "تعذر بدء التحميل.",
         "unsupported": "التحميل غير مدعوم لهذا الفيديو",
-        "notReady": "الفيديو غير جاهز بعد"
+        "notReady": "الفيديو غير جاهز بعد",
+        "pagination": "صفحة {{page}} من {{pages}} ({{total}} فيديو)"
       }
     },
     "plans": {

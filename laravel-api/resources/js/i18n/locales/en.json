@@ -380,7 +380,8 @@
         "prepareFailed": "Couldn't prepare the file: {{error}}",
         "startFailed": "Couldn't start the download.",
         "unsupported": "Download isn't supported for this video",
-        "notReady": "The video isn't ready yet"
+        "notReady": "The video isn't ready yet",
+        "pagination": "Page {{page}} of {{pages}} ({{total}} videos)"
       }
     },
     "plans": {

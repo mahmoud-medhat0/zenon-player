@@ -246,7 +246,7 @@ export default function TenantVideos({ tenantId }: { tenantId: string }) {
           {pagination && pagination.last_page > 1 && (
             <div className="admin-pagination">
               <span className="admin-pagination-info">
-                {t('admin.tenants.pagination', { page: pagination.current_page, pages: pagination.last_page, total: pagination.total })}
+                {t(k('pagination'), { page: pagination.current_page, pages: pagination.last_page, total: pagination.total })}
               </span>
               <div className="admin-pagination-btns">
                 <button
