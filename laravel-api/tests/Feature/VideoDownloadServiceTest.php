@@ -70,6 +70,33 @@ class VideoDownloadServiceTest extends TestCase
         Queue::assertPushed(PrepareVideoDownload::class, 2);
     }
 
+    public function test_state_reports_null_progress_while_queued_and_the_percent_once_running(): void
+    {
+        $video = $this->video();
+
+        // Queued: the job has not picked it up yet.
+        $this->assertNull($this->downloads->start($video)['progress']);
+
+        $this->downloads->markStarted($video);
+        $this->assertSame(['status' => 'preparing', 'error' => null, 'progress' => 0], $this->downloads->state($video));
+
+        $this->downloads->markProgress($video, 42);
+        $this->assertSame(42, $this->downloads->state($video)['progress']);
+    }
+
+    public function test_mark_started_resets_the_stale_clock(): void
+    {
+        $video = $this->video();
+
+        // Waited 119 minutes in the queue, then ran for another 119: still preparing.
+        $this->downloads->start($video);
+        $this->travel(119)->minutes();
+        $this->downloads->markStarted($video);
+        $this->travel(119)->minutes();
+
+        $this->assertSame('preparing', $this->downloads->state($video)['status']);
+    }
+
     public function test_failed_state_reports_the_error_and_start_retries(): void
     {
         $video = $this->video();
@@ -77,7 +104,7 @@ class VideoDownloadServiceTest extends TestCase
         $this->downloads->markFailed($video, 'Bunny has no playlist for this video');
 
         $this->assertSame(
-            ['status' => 'failed', 'error' => 'Bunny has no playlist for this video'],
+            ['status' => 'failed', 'error' => 'Bunny has no playlist for this video', 'progress' => null],
             $this->downloads->state($video)
         );
 

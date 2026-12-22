@@ -43,7 +43,7 @@ class VideoDownloadService
     }
 
     /**
-     * @return array{status: string, error: ?string}
+     * @return array{status: string, error: ?string, progress: ?int}
      */
     public function state(Video $video): array
     {
@@ -57,11 +57,10 @@ class VideoDownloadService
             // The file is gone once downloads:prune has run; the admin can prepare it again.
             'ready' => $this->result(is_file($this->preparedPath($video)) ? 'ready' : 'none'),
             // A worker that died mid-job leaves "preparing" behind; let the admin retry.
-            'preparing' => $this->result(
-                ($cached['started_at'] ?? 0) < now()->subHours(self::STALE_PREPARING_HOURS)->getTimestamp()
-                    ? 'none'
-                    : 'preparing'
-            ),
+            // progress stays null until the job has picked the video up.
+            'preparing' => ($cached['started_at'] ?? 0) < now()->subHours(self::STALE_PREPARING_HOURS)->getTimestamp()
+                ? $this->result('none')
+                : $this->result('preparing', null, $cached['progress'] ?? null),
             'failed' => $this->result('failed', $cached['error'] ?? null),
             default => $this->result('none'),
         };
@@ -71,7 +70,7 @@ class VideoDownloadService
      * Starts preparing the file unless it is ready or already being prepared.
      * The caller has checked canDownload().
      *
-     * @return array{status: string, error: ?string}
+     * @return array{status: string, error: ?string, progress: ?int}
      */
     public function start(Video $video): array
     {
@@ -123,6 +122,26 @@ class VideoDownloadService
         return Storage::disk('local')->path("downloads/{$video->id}.mp4.part");
     }
 
+    /**
+     * The job has picked the video up: progress starts at 0 and the stale clock restarts,
+     * so time spent waiting in the queue does not count against it.
+     */
+    public function markStarted(Video $video): void
+    {
+        $this->remember($video, ['status' => 'preparing', 'started_at' => now()->getTimestamp(), 'progress' => 0]);
+    }
+
+    public function markProgress(Video $video, int $percent): void
+    {
+        $cached = Cache::get($this->cacheKey($video), []);
+
+        $this->remember($video, [
+            'status' => 'preparing',
+            'started_at' => $cached['started_at'] ?? now()->getTimestamp(),
+            'progress' => $percent,
+        ]);
+    }
+
     public function markReady(Video $video): void
     {
         $this->remember($video, ['status' => 'ready', 'prepared_at' => now()->getTimestamp()]);
@@ -154,10 +173,10 @@ class VideoDownloadService
     }
 
     /**
-     * @return array{status: string, error: ?string}
+     * @return array{status: string, error: ?string, progress: ?int}
      */
-    private function result(string $status, ?string $error = null): array
+    private function result(string $status, ?string $error = null, ?int $progress = null): array
     {
-        return ['status' => $status, 'error' => $error];
+        return ['status' => $status, 'error' => $error, 'progress' => $progress];
     }
 }

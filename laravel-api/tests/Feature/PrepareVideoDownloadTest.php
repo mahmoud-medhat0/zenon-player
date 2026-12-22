@@ -51,7 +51,7 @@ class PrepareVideoDownloadTest extends TestCase
         $this->runJob($video);
 
         $this->assertSame(
-            ['status' => 'failed', 'error' => 'Bunny has no playlist for this video'],
+            ['status' => 'failed', 'error' => 'Bunny has no playlist for this video', 'progress' => null],
             app(VideoDownloadService::class)->state($video)
         );
         Storage::disk('local')->assertMissing("downloads/{$video->id}.mp4");
@@ -88,6 +88,41 @@ class PrepareVideoDownloadTest extends TestCase
         PrepareVideoDownload::dispatch($video->id);
 
         $this->assertSame('ready', app(VideoDownloadService::class)->state($video)['status']);
+    }
+
+    public function test_job_records_progress_while_remuxing(): void
+    {
+        $video = $this->video();
+        $seenWhileRunning = null;
+
+        $this->mock(BunnyHlsRemuxer::class, function ($mock) use (&$seenWhileRunning) {
+            $mock->shouldReceive('remux')->andReturnUsing(function ($video, string $path, ?callable $onProgress) use (&$seenWhileRunning) {
+                $onProgress(30);
+                $seenWhileRunning = app(VideoDownloadService::class)->state($video);
+                $this->writeFile($path, 'mp4-bytes');
+            });
+        });
+
+        $this->runJob($video);
+
+        $this->assertSame(['status' => 'preparing', 'error' => null, 'progress' => 30], $seenWhileRunning);
+        $this->assertSame('ready', app(VideoDownloadService::class)->state($video)['status']);
+    }
+
+    public function test_prepared_file_and_folder_are_readable_by_the_web_server_user(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('POSIX permissions');
+        }
+
+        // The worker may run as a different user from PHP-FPM, which must still see the file.
+        $video = $this->video();
+        $this->remuxWrites('mp4-bytes');
+
+        $this->runJob($video);
+
+        $this->assertSame('755', decoct(fileperms(Storage::disk('local')->path('downloads')) & 0777));
+        $this->assertSame('644', decoct(fileperms(Storage::disk('local')->path("downloads/{$video->id}.mp4")) & 0777));
     }
 
     public function test_job_has_no_failed_hook(): void

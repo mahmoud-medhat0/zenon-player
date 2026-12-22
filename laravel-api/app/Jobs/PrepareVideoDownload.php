@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -55,13 +56,20 @@ class PrepareVideoDownload implements ShouldQueue, ShouldBeUnique
             return;
         }
 
-        Storage::disk('local')->makeDirectory('downloads');
+        // The worker may run as a different OS user from the web server, which has to read
+        // the file. The local disk would create the folder private (0700), so set it here.
+        $directory = Storage::disk('local')->path('downloads');
+        File::ensureDirectoryExists($directory, 0755);
+        @chmod($directory, 0755);
 
         $part = $downloads->partPath($video);
+        $final = $downloads->preparedPath($video);
         $this->deleteFile($part);
 
+        $downloads->markStarted($video);
+
         try {
-            $remuxer->remux($video, $part);
+            $remuxer->remux($video, $part, fn (int $percent) => $downloads->markProgress($video, $percent));
 
             clearstatcache(true, $part);
 
@@ -69,9 +77,11 @@ class PrepareVideoDownload implements ShouldQueue, ShouldBeUnique
                 throw new RuntimeException('ffmpeg produced no file');
             }
 
-            if (! rename($part, $downloads->preparedPath($video))) {
+            if (! rename($part, $final)) {
                 throw new RuntimeException('Could not move the prepared file into place');
             }
+
+            @chmod($final, 0644);
 
             $downloads->markReady($video);
         } catch (Throwable $e) {
