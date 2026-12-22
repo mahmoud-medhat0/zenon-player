@@ -25,6 +25,8 @@ class BunnyHlsRemuxerTest extends TestCase
 240p/video.m3u8
 M3U8;
 
+    private const VARIANT = "#EXTM3U\n#EXT-X-TARGETDURATION:60\n#EXTINF:60.0,\nvideo0.ts\n#EXTINF:40.0,\nvideo1.ts\n#EXT-X-ENDLIST\n";
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,7 +59,7 @@ M3U8;
 
     public function test_remux_fetches_the_master_with_our_referer_and_runs_ffmpeg_on_the_top_variant(): void
     {
-        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $this->fakeBunny();
         Process::fake();
 
         app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
@@ -98,7 +100,7 @@ M3U8;
 
     public function test_remux_throws_when_ffmpeg_fails(): void
     {
-        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $this->fakeBunny();
         Process::fake(['*' => Process::result(output: '', errorOutput: 'Server returned 403', exitCode: 1)]);
 
         $this->expectException(RuntimeException::class);
@@ -110,7 +112,7 @@ M3U8;
     {
         // ffmpeg's HLS reader skips a segment it cannot fetch, logs a warning and still
         // exits 0, leaving a file with a gap in it.
-        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $this->fakeBunny();
         Process::fake(['*' => Process::result(
             output: '',
             errorOutput: "[in#0/hls @ 0x1] Failed to open segment 12 of playlist 0\n"
@@ -126,7 +128,7 @@ M3U8;
 
     public function test_remux_tolerates_harmless_ffmpeg_warnings(): void
     {
-        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $this->fakeBunny();
         Process::fake(['*' => Process::result(output: '', errorOutput: "[mp4 @ 0x1] Non-monotonous DTS in output stream\n", exitCode: 0)]);
 
         app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
@@ -136,7 +138,7 @@ M3U8;
 
     public function test_ffmpeg_failure_logs_the_full_error_and_reports_a_short_message(): void
     {
-        Http::fake(['https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER)]);
+        $this->fakeBunny();
         $stderr = 'https://vz.test/bunny-guid/720p/video0.ts?token=abc: Server returned 403 Forbidden (access denied)';
         Process::fake(['*' => Process::result(output: '', errorOutput: $stderr, exitCode: 1)]);
         Log::spy();
@@ -164,6 +166,65 @@ M3U8;
         $this->expectException(RuntimeException::class);
 
         app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+    }
+
+    public function test_progress_percent_reads_the_last_out_time_in_a_chunk(): void
+    {
+        $this->assertSame(50, BunnyHlsRemuxer::progressPercent("out_time_us=10000000\nprogress=continue\nout_time_us=50000000\n", 100.0));
+        $this->assertNull(BunnyHlsRemuxer::progressPercent("progress=continue\n", 100.0));
+        // A partial line split across chunks must not parse as a smaller number.
+        $this->assertNull(BunnyHlsRemuxer::progressPercent('out_time_u', 100.0));
+        $this->assertSame(99, BunnyHlsRemuxer::progressPercent("out_time_us=200000000\n", 100.0));
+        $this->assertNull(BunnyHlsRemuxer::progressPercent("out_time_us=5\n", 0.0));
+    }
+
+    public function test_remux_reports_progress_against_the_playlist_duration(): void
+    {
+        $this->fakeBunny();
+        // One output chunk per line, the way ffmpeg's progress reaches the handler over time.
+        Process::fake(['*' => Process::describe()->output([
+            'out_time_us=25000000', 'progress=continue',
+            'out_time_us=50000000', 'progress=continue',
+            'out_time_us=50000000', 'progress=end',
+        ])]);
+
+        $seen = [];
+        app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part', function (int $percent) use (&$seen) {
+            $seen[] = $percent;
+        });
+
+        // The rendition playlist lists 60s + 40s, so 25s and 50s are 25% and 50%; a repeat is not reported.
+        $this->assertSame([25, 50], $seen);
+        Process::assertRan(fn ($process) => in_array('-progress', $process->command, true)
+            && in_array('pipe:1', $process->command, true)
+            && in_array('-nostats', $process->command, true));
+    }
+
+    public function test_remux_throws_when_the_rendition_playlist_is_missing(): void
+    {
+        Http::fake([
+            'https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER),
+            '*' => Http::response('nope', 404),
+        ]);
+        Process::fake();
+
+        try {
+            app(BunnyHlsRemuxer::class)->remux($this->video(), '/tmp/x/out.mp4.part');
+        } catch (RuntimeException) {
+            Process::assertNothingRan();
+
+            return;
+        }
+
+        $this->fail('expected RuntimeException');
+    }
+
+    private function fakeBunny(): void
+    {
+        Http::fake([
+            'https://vz.test/bunny-guid/playlist.m3u8*' => Http::response(self::MASTER),
+            'https://vz.test/bunny-guid/720p/video.m3u8*' => Http::response(self::VARIANT),
+        ]);
     }
 
     private function video(): Video

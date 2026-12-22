@@ -55,11 +55,27 @@ class BunnyHlsRemuxer
     }
 
     /**
-     * Writes the video's top HLS rendition to $outputPath as an MP4.
+     * The percentage done in a chunk of ffmpeg `-progress` output: its last complete
+     * out_time_us line against the rendition's length, capped at 99 (ready is 100).
+     */
+    public static function progressPercent(string $chunk, float $totalSeconds): ?int
+    {
+        if ($totalSeconds <= 0 || ! preg_match_all('/^out_time_us=(\d+)$/m', $chunk, $matches)) {
+            return null;
+        }
+
+        $seconds = ((int) end($matches[1])) / 1_000_000;
+
+        return (int) min(99, max(0, floor($seconds / $totalSeconds * 100)));
+    }
+
+    /**
+     * Writes the video's top HLS rendition to $outputPath as an MP4. $onProgress, when
+     * given, receives the percentage done (0-99) each time it goes up.
      *
      * @throws RuntimeException with a short message an admin can read
      */
-    public function remux(Video $video, string $outputPath): void
+    public function remux(Video $video, string $outputPath, ?callable $onProgress = null): void
     {
         $masterUrl = $video->bunnySignedUrl('playlist.m3u8');
 
@@ -83,17 +99,54 @@ class BunnyHlsRemuxer
 
         $variantUrl = str_starts_with($variant, 'http') ? $variant : $video->bunnySignedUrl($variant);
 
-        $result = Process::timeout(3500)->run([
+        // The rendition's own playlist gives its exact length, which progress is measured against.
+        $playlist = Http::withHeaders(['Referer' => $referer])->timeout(30)->get($variantUrl);
+
+        if (! $playlist->successful()) {
+            throw new RuntimeException('Bunny has no playlist for this rendition');
+        }
+
+        preg_match_all('/#EXTINF:([\d.]+)/', $playlist->body(), $durations);
+        $totalSeconds = array_sum(array_map('floatval', $durations[1]));
+
+        $buffer = '';
+        $reported = -1;
+
+        // start()->wait() rather than run(): it streams output to the handler as it arrives
+        // (and Laravel's process fakes only feed handlers on this path).
+        $result = Process::timeout(3500)->start([
             config('laravel-ffmpeg.ffmpeg.binaries', 'ffmpeg'),
             // warning, not error: a segment ffmpeg could not fetch is only reported as a warning.
             '-nostdin', '-y', '-loglevel', 'warning',
+            // Machine-readable progress (out_time_us=...) on stdout.
+            '-progress', 'pipe:1', '-nostats',
             '-headers', "Referer: {$referer}\r\n",
             '-i', $variantUrl,
             '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart',
             // The output ends in .part, which tells ffmpeg nothing about the container.
             '-f', 'mp4',
             $outputPath,
-        ]);
+        ], function (string $type, string $output) use (&$buffer, &$reported, $totalSeconds, $onProgress) {
+            if ($type !== 'out' || ! $onProgress) {
+                return;
+            }
+
+            // Output arrives in arbitrary chunks; only parse complete lines.
+            $buffer .= $output;
+            $end = strrpos($buffer, "\n");
+
+            if ($end === false) {
+                return;
+            }
+
+            $percent = self::progressPercent(substr($buffer, 0, $end + 1), $totalSeconds);
+            $buffer = substr($buffer, $end + 1);
+
+            if ($percent !== null && $percent > $reported) {
+                $reported = $percent;
+                $onProgress($percent);
+            }
+        })->wait();
 
         // ffmpeg's output can carry signed Bunny URLs and is unreadable for an admin: log it
         // in full, and put a plain sentence in the state the admin sees.
