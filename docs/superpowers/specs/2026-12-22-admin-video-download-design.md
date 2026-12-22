@@ -163,11 +163,15 @@ The user approved approach 1.
 - Every prepare reads the whole top rendition from the Bunny CDN once. The
   read shows up in Bunny's CDN logs under the video's guid, so
   `BunnyBandwidthSyncService` counts it in that tenant's monthly bandwidth,
-  like one full view at top quality. This version doesn't exclude it.
+  like one full view at top quality. This version doesn't exclude it. The
+  user accepted this on 2026-12-22.
 - Each prepared file takes disk space equal to the top rendition's size, and
   stays for 24h.
 
 ## Deployment requirements
+
+The user confirmed on 2026-12-22 that production already has ffmpeg and a
+running queue worker.
 
 - `ffmpeg` must be installed on the production server and reachable on PATH,
   or at the path set in `FFMPEG_BINARIES`.
